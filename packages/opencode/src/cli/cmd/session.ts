@@ -103,7 +103,9 @@ export const SessionListCommand = cmd({
 
       let output: string
       if (args.format === "json") {
-        output = formatSessionJSON(sessions, args.lastMsg ? Session.lastMessage(sessions.map((s) => s.id)) : undefined)
+        output = args.lastMsg
+          ? formatSessionJSONWithLast([...Session.listWithLast({ roots: true, limit: args.maxCount })])
+          : formatSessionJSON(sessions)
       } else {
         output = formatSessionTable(sessions)
       }
@@ -151,15 +153,27 @@ function formatSessionTable(sessions: Session.Info[]): string {
   return lines.join(EOL)
 }
 
-function formatSessionJSON(sessions: Session.Info[], last?: Map<Session.Info["id"], number>): string {
+function formatSessionJSON(sessions: Session.Info[]): string {
   const jsonData = sessions.map((session) => ({
     id: session.id,
     title: session.title,
     updated: session.time.updated,
     created: session.time.created,
-    ...(last ? { lastMessage: last.get(session.id) ?? null } : {}),
     projectId: session.projectID,
     directory: session.directory,
+  }))
+  return JSON.stringify(jsonData, null, 2)
+}
+
+function formatSessionJSONWithLast(items: { session: Session.Info; lastMessage: number | null }[]): string {
+  const jsonData = items.map((item) => ({
+    id: item.session.id,
+    title: item.session.title,
+    updated: item.session.time.updated,
+    created: item.session.time.created,
+    lastMessage: item.lastMessage,
+    projectId: item.session.projectID,
+    directory: item.session.directory,
   }))
   return JSON.stringify(jsonData, null, 2)
 }

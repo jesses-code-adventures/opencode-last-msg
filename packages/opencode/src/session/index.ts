@@ -779,27 +779,61 @@ export namespace Session {
     }
   }
 
-  export function lastMessage(ids: SessionID[]) {
-    if (ids.length === 0) return new Map<SessionID, number>()
+  export function* listWithLast(input?: {
+    directory?: string
+    workspaceID?: WorkspaceID
+    roots?: boolean
+    start?: number
+    search?: string
+    limit?: number
+  }) {
+    const project = Instance.project
+    const conditions = [eq(SessionTable.project_id, project.id)]
 
-    const rows = Database.use((db) =>
-      db
+    if (input?.workspaceID) {
+      conditions.push(eq(SessionTable.workspace_id, input.workspaceID))
+    }
+    if (input?.directory) {
+      conditions.push(eq(SessionTable.directory, input.directory))
+    }
+    if (input?.roots) {
+      conditions.push(isNull(SessionTable.parent_id))
+    }
+    if (input?.start) {
+      conditions.push(gte(SessionTable.time_updated, input.start))
+    }
+    if (input?.search) {
+      conditions.push(like(SessionTable.title, `%${input.search}%`))
+    }
+
+    const limit = input?.limit ?? 100
+
+    const rows = Database.use((db) => {
+      const msg = db
         .select({
           sessionID: MessageTable.session_id,
-          time: max(MessageTable.time_created),
+          time: max(MessageTable.time_created).as("time"),
         })
         .from(MessageTable)
-        .where(inArray(MessageTable.session_id, ids))
         .groupBy(MessageTable.session_id)
-        .all(),
-    )
+        .as("msg")
 
-    const result = new Map<SessionID, number>()
+      return db
+        .select({
+          session: SessionTable,
+          lastMessage: msg.time,
+        })
+        .from(SessionTable)
+        .leftJoin(msg, eq(msg.sessionID, SessionTable.id))
+        .where(and(...conditions))
+        .orderBy(desc(SessionTable.time_updated))
+        .limit(limit)
+        .all()
+    })
+
     for (const row of rows) {
-      if (row.time === null) continue
-      result.set(row.sessionID, row.time)
+      yield { session: fromRow(row.session), lastMessage: row.lastMessage ?? null }
     }
-    return result
   }
 
   export function* listGlobal(input?: {

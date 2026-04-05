@@ -141,7 +141,7 @@ describe("step-finish token propagation via Bus event", () => {
   )
 })
 
-describe("last message lookup", () => {
+describe("list with last message", () => {
   test("returns latest message timestamp per session", async () => {
     await Instance.provide({
       directory: projectRoot,
@@ -161,9 +161,14 @@ describe("last message lookup", () => {
           mode: "",
         } as unknown as MessageV2.Info)
 
-        const map = Session.lastMessage([first.id, second.id])
-        expect(map.get(first.id)).toBe(time)
-        expect(map.has(second.id)).toBe(false)
+        const rows = [...Session.listWithLast({ roots: true })]
+        const one = rows.find((x) => x.session.id === first.id)
+        const two = rows.find((x) => x.session.id === second.id)
+        expect(one).toBeDefined()
+        expect(two).toBeDefined()
+        if (!one || !two) return
+        expect(one.lastMessage).toBe(time)
+        expect(two.lastMessage).toBe(null)
 
         await Session.remove(first.id)
         await Session.remove(second.id)
