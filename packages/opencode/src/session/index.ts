@@ -9,10 +9,10 @@ import { Config } from "../config/config"
 import { Flag } from "../flag/flag"
 import { Installation } from "../installation"
 
-import { Database, NotFoundError, eq, and, gte, isNull, desc, like, inArray, lt } from "../storage/db"
+import { Database, NotFoundError, eq, and, gte, isNull, desc, like, inArray, lt, max } from "../storage/db"
 import { SyncEvent } from "../sync"
 import type { SQL } from "../storage/db"
-import { SessionTable } from "./session.sql"
+import { MessageTable, SessionTable } from "./session.sql"
 import { ProjectTable } from "../project/project.sql"
 import { Storage } from "@/storage/storage"
 import { Log } from "../util/log"
@@ -777,6 +777,29 @@ export namespace Session {
     for (const row of rows) {
       yield fromRow(row)
     }
+  }
+
+  export function lastMessage(ids: SessionID[]) {
+    if (ids.length === 0) return new Map<SessionID, number>()
+
+    const rows = Database.use((db) =>
+      db
+        .select({
+          sessionID: MessageTable.session_id,
+          time: max(MessageTable.time_created),
+        })
+        .from(MessageTable)
+        .where(inArray(MessageTable.session_id, ids))
+        .groupBy(MessageTable.session_id)
+        .all(),
+    )
+
+    const result = new Map<SessionID, number>()
+    for (const row of rows) {
+      if (row.time === null) continue
+      result.set(row.sessionID, row.time)
+    }
+    return result
   }
 
   export function* listGlobal(input?: {

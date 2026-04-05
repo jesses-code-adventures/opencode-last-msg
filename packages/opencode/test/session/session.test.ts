@@ -140,3 +140,34 @@ describe("step-finish token propagation via Bus event", () => {
     { timeout: 30000 },
   )
 })
+
+describe("last message lookup", () => {
+  test("returns latest message timestamp per session", async () => {
+    await Instance.provide({
+      directory: projectRoot,
+      fn: async () => {
+        const first = await Session.create({})
+        const second = await Session.create({})
+
+        const time = Date.now()
+        await Session.updateMessage({
+          id: MessageID.ascending(),
+          sessionID: first.id,
+          role: "user",
+          time: { created: time },
+          agent: "user",
+          model: { providerID: "test", modelID: "test" },
+          tools: {},
+          mode: "",
+        } as unknown as MessageV2.Info)
+
+        const map = Session.lastMessage([first.id, second.id])
+        expect(map.get(first.id)).toBe(time)
+        expect(map.has(second.id)).toBe(false)
+
+        await Session.remove(first.id)
+        await Session.remove(second.id)
+      },
+    })
+  })
+})

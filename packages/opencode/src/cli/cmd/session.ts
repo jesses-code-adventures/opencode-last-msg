@@ -87,6 +87,11 @@ export const SessionListCommand = cmd({
         choices: ["table", "json"],
         default: "table",
       })
+      .option("last-msg", {
+        describe: "include lastMessage in json output",
+        type: "boolean",
+        default: false,
+      })
   },
   handler: async (args) => {
     await bootstrap(process.cwd(), async () => {
@@ -98,7 +103,7 @@ export const SessionListCommand = cmd({
 
       let output: string
       if (args.format === "json") {
-        output = formatSessionJSON(sessions)
+        output = formatSessionJSON(sessions, args.lastMsg ? Session.lastMessage(sessions.map((s) => s.id)) : undefined)
       } else {
         output = formatSessionTable(sessions)
       }
@@ -146,12 +151,13 @@ function formatSessionTable(sessions: Session.Info[]): string {
   return lines.join(EOL)
 }
 
-function formatSessionJSON(sessions: Session.Info[]): string {
+function formatSessionJSON(sessions: Session.Info[], last?: Map<Session.Info["id"], number>): string {
   const jsonData = sessions.map((session) => ({
     id: session.id,
     title: session.title,
     updated: session.time.updated,
     created: session.time.created,
+    ...(last ? { lastMessage: last.get(session.id) ?? null } : {}),
     projectId: session.projectID,
     directory: session.directory,
   }))
